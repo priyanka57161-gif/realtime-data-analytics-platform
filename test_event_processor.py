@@ -87,6 +87,7 @@ def test_process_empty_batch(test_database):
     assert result["total_received"] == 0
     assert result["processed"] == 0
     assert result["rejected"] == 0
+    assert result["errors"] == []
 
 
 def test_process_multiple_events(test_database):
@@ -110,3 +111,36 @@ def test_process_multiple_events(test_database):
     assert result["total_received"] == 2
     assert result["processed"] == 2
     assert result["rejected"] == 0
+
+    db = test_database()
+    try:
+        assert db.query(AnalyticsEvent).count() == 2
+    finally:
+        db.close()
+
+
+def test_reject_non_list_input():
+    with pytest.raises(TypeError):
+        EventProcessor.process_batch({"source": "website"})
+
+
+def test_process_event_without_timestamp(test_database):
+    event = {
+        "source": "website",
+        "event_type": "page_view",
+        "value": 25,
+        "category": "engagement",
+    }
+
+    result = EventProcessor.process_batch([event])
+
+    assert result["processed"] == 1
+    assert result["rejected"] == 0
+
+    db = test_database()
+    try:
+        record = db.query(AnalyticsEvent).first()
+        assert record is not None
+        assert record.timestamp is not None
+    finally:
+        db.close()
