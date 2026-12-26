@@ -9,7 +9,7 @@ on:
 
 jobs:
   test:
-    name: Python Tests
+    name: Python Unit Tests
     runs-on: ubuntu-latest
 
     steps:
@@ -26,11 +26,65 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Run Tests
+      - name: Run Unit Tests
         env:
           DATABASE_URL: sqlite:///./test_analytics.db
         run: |
-          pytest -v
+          pytest -v --ignore=tests/test_integration.py
+
+  integration-test:
+    name: Kafka and PostgreSQL Integration Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set Up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Start Docker Services
+        run: |
+          docker compose up -d --build
+
+      - name: Wait for API
+        run: |
+          for i in {1..60}; do
+            if curl -fsS http://localhost:8000/health; then
+              echo "API is ready."
+              exit 0
+            fi
+            echo "Waiting for API..."
+            sleep 2
+          done
+
+          echo "API failed to become ready."
+          docker compose ps
+          docker compose logs
+          exit 1
+
+      - name: Run Integration Tests
+        env:
+          RUN_INTEGRATION_TESTS: "true"
+          API_BASE_URL: http://localhost:8000
+          DATABASE_URL: postgresql://analytics_user:change_me@localhost:5432/analytics_db
+        run: |
+          pytest -v tests/test_integration.py
+
+      - name: Show Docker Logs on Failure
+        if: failure()
+        run: docker compose logs
+
+      - name: Stop Docker Services
+        if: always()
+        run: docker compose down -v
 
   docker-validation:
     name: Docker Compose Validation
