@@ -1,52 +1,45 @@
-import os
 import json
+import os
 import logging
+
 from kafka import KafkaConsumer
 from kafka.errors import KafkaError
 
 logger = logging.getLogger(__name__)
 
-KAFKA_SERVERS = os.getenv(
-    "KAFKA_BOOTSTRAP_SERVERS",
-    "localhost:9092"
-)
-
-KAFKA_TOPIC = os.getenv(
-    "KAFKA_TOPIC",
-    "analytics-events"
-)
-
 
 class EventConsumer:
-
     def __init__(self):
+        self.bootstrap_servers = os.getenv(
+            "KAFKA_BOOTSTRAP_SERVERS", "localhost:9092"
+        )
+        self.topic = os.getenv("KAFKA_TOPIC", "analytics-events")
         self.consumer = None
 
     def connect(self):
         try:
             self.consumer = KafkaConsumer(
-                KAFKA_TOPIC,
-                bootstrap_servers=KAFKA_SERVERS.split(","),
+                self.topic,
+                bootstrap_servers=self.bootstrap_servers,
                 auto_offset_reset="earliest",
                 enable_auto_commit=False,
                 group_id="analytics-consumer-group",
-                value_deserializer=lambda message: json.loads(
-                    message.decode("utf-8")
+                value_deserializer=lambda value: json.loads(
+                    value.decode("utf-8")
                 ),
-                consumer_timeout_ms=1000
+                consumer_timeout_ms=1000,
             )
-            logger.info("Kafka consumer connected.")
+            logger.info("Kafka consumer connected successfully")
             return True
 
-        except Exception:
-            logger.exception("Kafka consumer connection failed.")
+        except KafkaError:
+            logger.exception("Kafka consumer connection failed")
             self.consumer = None
             return False
 
     def consume_events(self, max_events=100):
         if self.consumer is None:
-            if not self.connect():
-                return []
+            raise RuntimeError("Kafka consumer is not connected")
 
         events = []
 
@@ -57,20 +50,26 @@ class EventConsumer:
                 if len(events) >= max_events:
                     break
 
-            if events:
-                self.consumer.commit()
-
-            return events
-
         except KafkaError:
-            logger.exception("Kafka consumption failed.")
-            return events
+            logger.exception("Error while consuming Kafka events")
+            raise
 
-        except Exception:
-            logger.exception("Unexpected consumer error.")
-            return events
+        return events
+
+    def commit(self):
+        """Commit offsets only after successful database processing."""
+        if self.consumer is None:
+            raise RuntimeError("Kafka consumer is not connected")
+
+        try:
+            self.consumer.commit()
+            logger.info("Kafka offsets committed successfully")
+        except KafkaError:
+            logger.exception("Kafka offset commit failed")
+            raise
 
     def close(self):
         if self.consumer is not None:
             self.consumer.close()
             self.consumer = None
+            logger.info("Kafka consumer closed")
