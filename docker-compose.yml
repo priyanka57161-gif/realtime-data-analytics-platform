@@ -80,5 +80,17 @@ services:
       kafka:
         condition: service_healthy
 
+  dashboard:
+    build: .
+    container_name: analytics-dashboard
+    restart: unless-stopped
+    command: streamlit run dashboard.py --server.address=0.0.0.0 --server.port=8501
+    ports:
+      - "8501:8501"
+    environment:
+      API_BASE_URL: http://api:8000
+    depends_on:
+      - api
+
 volumes:
   postgres_data:
