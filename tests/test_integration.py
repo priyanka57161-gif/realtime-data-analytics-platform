@@ -7,6 +7,13 @@ import requests
 from sqlalchemy import create_engine, text
 
 
+if os.getenv("RUN_INTEGRATION_TESTS", "false").lower() != "true":
+    pytest.skip(
+        "Integration tests are disabled.",
+        allow_module_level=True
+    )
+
+
 API_URL = os.getenv(
     "API_BASE_URL",
     "http://localhost:8000"
@@ -14,7 +21,7 @@ API_URL = os.getenv(
 
 DATABASE_URL = os.getenv(
     "DATABASE_URL",
-    "postgresql://analytics_user:change_me@localhost:5432/analytics_db"
+    "postgresql+psycopg2://analytics_user:change_me@localhost:5432/analytics_db"
 )
 
 
@@ -28,15 +35,12 @@ def services_ready():
                 f"{API_URL}/health",
                 timeout=3
             )
-
             if response.status_code == 200:
                 break
-
         except requests.RequestException:
             pass
 
         time.sleep(2)
-
     else:
         pytest.fail("API did not become ready within 120 seconds")
 
@@ -50,7 +54,6 @@ def services_ready():
         pytest.fail(f"PostgreSQL is not ready: {exc}")
 
     yield
-
     engine.dispose()
 
 
