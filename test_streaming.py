@@ -66,6 +66,8 @@ def test_empty_batch_does_not_commit(mock_consumer_class):
     result = service.process_batch()
 
     assert result["total_received"] == 0
+    assert result["processed"] == 0
+    assert result["rejected"] == 0
     mock_consumer.commit.assert_not_called()
 
 
@@ -88,3 +90,35 @@ def test_stop_streaming_service(mock_consumer_class):
     service.stop()
 
     mock_consumer.close.assert_called_once()
+
+
+@patch("app.services.streaming.EventConsumer")
+def test_process_batch_without_connection(mock_consumer_class):
+    mock_consumer = mock_consumer_class.return_value
+    mock_consumer.consumer = None
+
+    service = StreamingService()
+
+    with pytest.raises(RuntimeError, match="not connected"):
+        service.process_batch()
+
+    mock_consumer.consume_events.assert_not_called()
+
+
+@patch("app.services.streaming.EventProcessor.process_batch")
+@patch("app.services.streaming.EventConsumer")
+def test_custom_batch_size(
+    mock_consumer_class,
+    mock_process_batch,
+):
+    mock_consumer = mock_consumer_class.return_value
+    mock_consumer.consumer = MagicMock()
+    mock_consumer.consume_events.return_value = []
+
+    service = StreamingService()
+    service.process_batch(max_events=25)
+
+    mock_consumer.consume_events.assert_called_once_with(
+        max_events=25
+    )
+    mock_process_batch.assert_not_called()
