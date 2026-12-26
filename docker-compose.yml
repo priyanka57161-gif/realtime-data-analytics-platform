@@ -55,5 +55,22 @@ services:
       kafka:
         condition: service_started
 
+  worker:
+    build: .
+    container_name: analytics-worker
+    restart: unless-stopped
+    command: python -m app.worker
+    environment:
+      DATABASE_URL: postgresql://analytics_user:change_me@postgres:5432/analytics_db
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_TOPIC: analytics-events
+      KAFKA_CONSUMER_GROUP: analytics-consumer-group
+      APP_ENV: development
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+
 volumes:
   postgres_data:
