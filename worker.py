@@ -10,17 +10,40 @@ logging.basicConfig(
 
 logger = logging.getLogger(__name__)
 
+INITIAL_RETRY_DELAY = 2
+MAX_RETRY_DELAY = 30
+
+
+def connect_with_retry(streaming_service):
+    retry_delay = INITIAL_RETRY_DELAY
+
+    while True:
+        if streaming_service.start():
+            logger.info("Successfully connected to Kafka.")
+            return True
+
+        logger.warning(
+            "Kafka connection failed. Retrying in %s seconds.",
+            retry_delay
+        )
+
+        time.sleep(retry_delay)
+
+        retry_delay = min(
+            retry_delay * 2,
+            MAX_RETRY_DELAY
+        )
+
 
 def main():
     streaming_service = StreamingService()
 
-    if not streaming_service.start():
-        logger.error("Unable to connect to Kafka. Worker stopped.")
-        return
-
-    logger.info("Kafka streaming worker started.")
-
     try:
+        if not connect_with_retry(streaming_service):
+            return
+
+        logger.info("Kafka streaming worker started.")
+
         while True:
             try:
                 result = streaming_service.process_batch(
@@ -31,7 +54,9 @@ def main():
                     time.sleep(1)
 
             except Exception:
-                logger.exception("Error while processing event batch.")
+                logger.exception(
+                    "Error while processing event batch."
+                )
                 time.sleep(2)
 
     except KeyboardInterrupt:
