@@ -30,7 +30,7 @@ jobs:
         env:
           DATABASE_URL: sqlite:///./test_analytics.db
         run: |
-          pytest -v --ignore=tests/test_integration.py
+          pytest -v
 
   integration-test:
     name: Kafka and PostgreSQL Integration Tests
@@ -74,7 +74,7 @@ jobs:
         env:
           RUN_INTEGRATION_TESTS: "true"
           API_BASE_URL: http://localhost:8000
-          DATABASE_URL: postgresql://analytics_user:change_me@localhost:5432/analytics_db
+          DATABASE_URL: postgresql+psycopg2://analytics_user:change_me@localhost:5432/analytics_db
         run: |
           pytest -v tests/test_integration.py
 
