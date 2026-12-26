@@ -13,6 +13,17 @@ class EventProcessor:
     @staticmethod
     def process_batch(events):
 
+        if not isinstance(events, list):
+            raise TypeError("Events must be provided as a list.")
+
+        if not events:
+            return {
+                "total_received": 0,
+                "processed": 0,
+                "rejected": 0,
+                "errors": []
+            }
+
         db = SessionLocal()
 
         processed = 0
@@ -70,7 +81,8 @@ class EventProcessor:
             db.commit()
 
             logger.info(
-                "Batch processed: %s valid, %s rejected",
+                "Batch processed: received=%s processed=%s rejected=%s",
+                len(events),
                 processed,
                 rejected
             )
