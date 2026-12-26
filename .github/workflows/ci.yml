@@ -31,3 +31,18 @@ jobs:
           DATABASE_URL: sqlite:///./test_analytics.db
         run: |
           pytest -v
+
+  docker-validation:
+    name: Docker Compose Validation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Validate Docker Compose
+        run: |
+          docker compose config --quiet
+
+      - name: Docker Compose Validation Success
+        run: echo "Docker Compose configuration is valid."
