@@ -8,6 +8,7 @@ import logging
 from app.database import init_db, get_db
 from app.models import AnalyticsEvent
 from app.services.analytics import AnalyticsService
+from app.services.kafka_producer import event_producer
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -24,7 +25,7 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -33,8 +34,11 @@ app.add_middleware(
 class EventRequest(BaseModel):
     source: str = Field(..., min_length=1, max_length=100)
     event_type: str = Field(..., min_length=1, max_length=100)
-    value: float
-    category: Optional[str] = "general"
+    value: float = Field(..., allow_inf_nan=False)
+    category: Optional[str] = Field(
+        default="general",
+        max_length=100
+    )
 
 
 @app.on_event("startup")
@@ -64,36 +68,36 @@ def health():
     }
 
 
-@app.post("/api/v1/events", status_code=201)
+@app.post("/api/v1/events", status_code=202)
 def ingest_event(event: EventRequest):
+    event_data = event.dict()
+    event_data["timestamp"] = datetime.now(
+        timezone.utc
+    ).isoformat()
+
     try:
-        db = get_db()
-        try:
-            record = AnalyticsEvent(
-                source=event.source,
-                event_type=event.event_type,
-                value=event.value,
-                category=event.category,
-                timestamp=datetime.now(timezone.utc)
+        published = event_producer.publish_event(event_data)
+
+        if not published:
+            raise HTTPException(
+                status_code=503,
+                detail="Kafka is unavailable. Event was not accepted."
             )
 
-            db.add(record)
-            db.commit()
-            db.refresh(record)
+        return {
+            "message": "Event accepted and published to Kafka",
+            "status": "queued",
+            "event": event_data
+        }
 
-            return {
-                "message": "Event ingested successfully",
-                "event_id": record.id,
-                "status": "success"
-            }
-        finally:
-            db.close()
+    except HTTPException:
+        raise
 
     except Exception as exc:
         logger.exception("Event ingestion failed")
         raise HTTPException(
-            status_code=500,
-            detail="Unable to ingest event"
+            status_code=503,
+            detail="Unable to publish event to Kafka"
         ) from exc
 
 
